@@ -1,0 +1,12 @@
+# Journal des modifications
+
+Toutes les modifications notables de l'extension Free trial sont consignées ici.
+
+Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet adhère au [versionnage sémantique](https://semver.org/lang/fr/).
+
+## [1.4.1] - 2026-12-23
+
+### Corrigé
+
+- Supprimer une configuration d'essai n'annule que ses lignes d'essai en attente de livraison. Les lignes des autres produits et des autres configurations gardent leur état, et une ligne d'essai déjà livrée, annulée ou remboursée garde ses dates. Jusqu'ici, la suppression annulait aussi des lignes de facture sans rapport avec la configuration.
+- Les lignes annulées par une suppression faite avant cette version ne sont pas rétablies par la mise à jour. Toutes celles d'une même suppression portent la même date d'annulation. Si plusieurs suppressions ont eu lieu, une ligne non livrée porte la date de la dernière.
