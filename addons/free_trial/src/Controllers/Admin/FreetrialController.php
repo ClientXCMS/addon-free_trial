@@ -70,11 +70,13 @@ class FreetrialController extends AbstractCrudController
     }
 
     public function destroy(FreetrialConfig $free_trial)
-    {   
-        InvoiceItem::whereNull('delivered_at')->orWhereNull('cancelled_at')->orWhereNull('refunded_at')->where('related_id', $free_trial->id)->where('type', 'free_trial')->update([
-                'cancelled_at' => now(),
-        ]);
+    {
+        InvoiceItem::where('type', 'free_trial')
+            ->where('related_id', $free_trial->id)
+            ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
+            ->update(['cancelled_at' => now()]);
         $free_trial->delete();
+
         return $this->destroyRedirect($free_trial);
     }
 }
