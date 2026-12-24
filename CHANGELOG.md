@@ -10,6 +10,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 - Permission « Gérer les essais gratuits », demandée par toutes les pages d'administration de l'extension et par sa carte dans les paramètres.
 
+### Corrigé
+
+- Un service en essai propose les moyens de paiement qui acceptent sa monnaie, avec ClientXCMS 2.18 ou plus récent.
+
 ### Après la mise à jour
 
 - Donnez la permission « Gérer les essais gratuits » aux rôles non administrateurs qui gèrent les essais : sans elle, ils n'ont plus accès à ces pages. Un rôle administrateur n'a rien à faire.

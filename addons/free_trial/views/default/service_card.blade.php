@@ -1,4 +1,4 @@
-@php($gateways = \App\Services\Store\GatewayService::getAvailable())
+@php($gateways = method_exists(\App\Services\Store\GatewayService::class, 'getAvailableFor') ? \App\Services\Store\GatewayService::getAvailableFor($service->currency) : \App\Services\Store\GatewayService::getAvailable())
 @if ($service->hasMetadata('free_trial_type') && $service->trial_ends_at != null)
     @if ($service->getMetadata('free_trial_type') == 'free')
         <div class="card mt-2">
