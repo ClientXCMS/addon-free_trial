@@ -4,6 +4,16 @@ Toutes les modifications notables de l'extension Free trial sont consignées ici
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet adhère au [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [1.4.2] - 2026-12-24
+
+### Ajouté
+
+- Permission « Gérer les essais gratuits », demandée par toutes les pages d'administration de l'extension et par sa carte dans les paramètres.
+
+### Après la mise à jour
+
+- Donnez la permission « Gérer les essais gratuits » aux rôles non administrateurs qui gèrent les essais : sans elle, ils n'ont plus accès à ces pages. Un rôle administrateur n'a rien à faire.
+
 ## [1.4.1] - 2026-12-23
 
 ### Corrigé

@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'permissions' => [
+        'manage_free_trial' => 'Gérer les essais gratuits',
+    ],
     'trialbtn' => 'Essayez',
     'errors' => [
         'max_allowed_services' => 'Le quota de services en cours d\'essai est dépassé. Revenez plus tard.',

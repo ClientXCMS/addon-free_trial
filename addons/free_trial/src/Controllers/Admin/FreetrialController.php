@@ -20,8 +20,11 @@ class FreetrialController extends AbstractCrudController
 
     protected string $translatePrefix = 'free_trial::lang.admin.config';
 
+    protected ?string $managedPermission = 'admin.manage_free_trial';
+
     public function store(FreetrialRequest $request)
     {
+        $this->checkPermission('create');
         $trial = $request->store();
 
         return $this->storeRedirect($trial);
@@ -54,6 +57,7 @@ class FreetrialController extends AbstractCrudController
 
     public function show(FreetrialConfig $free_trial)
     {
+        $this->checkPermission('show');
         $params['products'] = Product::all()->pluck('name', 'id');
         $params['types'] = __($this->translatePrefix.'.types');
         $params['item'] = $free_trial;
@@ -65,12 +69,14 @@ class FreetrialController extends AbstractCrudController
 
     public function update(FreetrialRequest $request, FreetrialConfig $free_trial)
     {
+        $this->checkPermission('update');
         $request->update();
         return $this->updateRedirect($free_trial);
     }
 
     public function destroy(FreetrialConfig $free_trial)
     {
+        $this->checkPermission('delete');
         InvoiceItem::where('type', 'free_trial')
             ->where('related_id', $free_trial->id)
             ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
