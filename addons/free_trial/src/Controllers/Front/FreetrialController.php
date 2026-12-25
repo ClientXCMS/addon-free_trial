@@ -89,6 +89,9 @@ class FreetrialController extends Controller
         $data = $request->getData();
         $options = $request->getOptions();
         $invoice = FreetrialService::createInvoice($request->validated('billing'), $product, $freetrial, $data, $options);
+        if (! $invoice) {
+            return back()->with('error', __('free_trial::errors.unavailable'));
+        }
 
         return redirect()->to(route('front.invoices.show', $invoice));
     }

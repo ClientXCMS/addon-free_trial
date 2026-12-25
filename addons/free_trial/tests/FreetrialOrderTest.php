@@ -6,6 +6,7 @@ use App\Models\Billing\Invoice;
 use App\Models\Billing\InvoiceItem;
 use App\Models\Provisioning\Service;
 use App\Models\Store\Product;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 require_once __DIR__.'/Fixtures/LoadsFreetrial.php';
@@ -67,6 +68,34 @@ class FreetrialOrderTest extends TestCase
 
         $this->assertSame([0, 0], [Invoice::count(), InvoiceItem::count()]);
         $this->assertSame([0, 0], $this->counters());
+    }
+
+    public function test_an_order_placed_while_its_configuration_is_deleted_is_refused(): void
+    {
+        $asked = false;
+        FreetrialConfig::retrieved(function (FreetrialConfig $config) use (&$asked) {
+            if (! $asked) {
+                $asked = true;
+                DB::table('freetrial_config')->where('id', $config->id)->delete();
+            }
+        });
+
+        $this->order('monthly')->assertSessionHas('error', __('free_trial::errors.unavailable'));
+
+        $this->assertTrue($asked);
+        $this->assertSame([0, 0], [Invoice::count(), InvoiceItem::count()]);
+    }
+
+    public function test_an_order_holds_its_configuration_until_its_lines_are_written(): void
+    {
+        DB::enableQueryLog();
+
+        $this->orderedLine('monthly');
+
+        $queries = collect(DB::getQueryLog())->pluck('query');
+        $held = $queries->search(fn (string $query) => str_contains($query, 'freetrial_config') && str_ends_with($query, 'for update'));
+        $this->assertNotFalse($held);
+        $this->assertLessThan($queries->search(fn (string $query) => str_starts_with($query, 'insert into `invoice_items`')), $held);
     }
 
     private function order(string $billing)

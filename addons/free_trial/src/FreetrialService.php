@@ -10,16 +10,20 @@ use Illuminate\Support\Facades\DB;
 
 class FreetrialService
 {
-    public static function createInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options)
+    public static function createInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options): ?Invoice
     {
         $invoice = DB::transaction(fn () => self::pendingInvoice($billing, $product, $config, $data, $options));
-        $invoice->complete();
+        $invoice?->complete();
 
         return $invoice;
     }
 
-    private static function pendingInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options): Invoice
+    private static function pendingInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options): ?Invoice
     {
+        // Held until the lines are written: a deletion waits for them, to cancel them too.
+        if (! FreetrialConfig::whereKey($config->id)->lockForUpdate()->first()) {
+            return null;
+        }
         $days = setting('remove_pending_invoice', 0) != 0 ? setting('remove_pending_invoice') : 7;
         $invoice = Invoice::create([
             'customer_id' => auth('web')->id(),

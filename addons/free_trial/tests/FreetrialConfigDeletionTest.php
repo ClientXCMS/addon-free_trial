@@ -6,6 +6,7 @@ use App\Models\Billing\Invoice;
 use App\Models\Billing\InvoiceItem;
 use App\Models\Store\Product;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 require_once __DIR__.'/Fixtures/LoadsFreetrial.php';
@@ -82,6 +83,32 @@ class FreetrialConfigDeletionTest extends TestCase
         $this->assertCount(3, $awaitingDelivery);
         $this->assertSame($awaitingDelivery, InvoiceItem::findItemsMustDeliver()->pluck('id')->all());
         $this->assertNotNull(FreetrialConfig::find($this->kept->id));
+    }
+
+    public function test_the_configuration_is_held_before_its_lines_are_cancelled(): void
+    {
+        $this->line($this->paid, 'free_trial', $this->deleted->id);
+        DB::enableQueryLog();
+
+        $this->deleteConfiguration();
+
+        $steps = collect(DB::getQueryLog())->pluck('query')->map(fn (string $query) => match (true) {
+            str_contains($query, 'freetrial_config') && str_ends_with($query, 'for update') => 'held',
+            str_starts_with($query, 'update `invoice_items`') => 'cancelled',
+            str_starts_with($query, 'delete from `freetrial_config`') => 'deleted',
+            default => null,
+        })->filter()->values()->all();
+        $this->assertSame(['held', 'cancelled', 'deleted'], $steps);
+    }
+
+    public function test_a_deletion_that_fails_cancels_no_line(): void
+    {
+        $line = $this->line($this->paid, 'free_trial', $this->deleted->id);
+        FreetrialConfig::deleting(fn () => throw new RuntimeException('The deletion is refused.'));
+
+        $this->deleteConfiguration()->assertServerError();
+
+        $this->assertSame([null, null, null], $this->dates($line));
     }
 
     private function deleteConfiguration()

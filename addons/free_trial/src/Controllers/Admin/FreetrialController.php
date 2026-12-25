@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\AbstractCrudController;
 use App\Models\Provisioning\Service;
 use App\Models\Billing\InvoiceItem;
 use App\Models\Store\Product;
+use Illuminate\Support\Facades\DB;
 
 class FreetrialController extends AbstractCrudController
 {
@@ -77,11 +78,14 @@ class FreetrialController extends AbstractCrudController
     public function destroy(FreetrialConfig $free_trial)
     {
         $this->checkPermission('delete');
-        InvoiceItem::where('type', 'free_trial')
-            ->where('related_id', $free_trial->id)
-            ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
-            ->update(['cancelled_at' => now()]);
-        $free_trial->delete();
+        DB::transaction(function () use ($free_trial) {
+            FreetrialConfig::whereKey($free_trial->id)->lockForUpdate()->first();
+            InvoiceItem::where('type', 'free_trial')
+                ->where('related_id', $free_trial->id)
+                ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
+                ->update(['cancelled_at' => now()]);
+            $free_trial->delete();
+        });
 
         return $this->destroyRedirect($free_trial);
     }
