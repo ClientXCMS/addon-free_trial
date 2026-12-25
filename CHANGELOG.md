@@ -18,11 +18,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Un essai commandé pendant la suppression de sa configuration est refusé avec un message, ou annulé avec elle.
 - Le nombre maximum d'essais en cours est respecté quand plusieurs clients commandent en même temps, et reste appliqué quand vous l'abaissez sous le nombre d'essais en cours.
 - Le nombre d'essais maximum par client compte aussi les essais commandés qui attendent leur livraison.
+- Un essai qui se termine quitte une seule fois le nombre d'essais en cours, qu'il soit résilié, expiré, renouvelé ou changé d'offre.
 - Une ligne d'essai dont la configuration n'existe plus dit pourquoi elle ne peut pas être livrée, et sa facture reste consultable.
 - Les pages d'administration de l'extension suivent le préfixe d'administration réglé.
 
 ### Après la mise à jour
 
+- Vérifiez le « Nombre actuel d'essais en cours » de chaque configuration d'essai, et corrigez-le s'il diffère de vos essais en cours.
 - Donnez la permission « Gérer les essais gratuits » aux rôles non administrateurs qui gèrent les essais : sans elle, ils n'ont plus accès à ces pages. Un rôle administrateur n'a rien à faire.
 - Si votre préfixe d'administration n'est pas `admin`, les pages de l'extension changent d'adresse pour le suivre : mettez à jour vos favoris.
 

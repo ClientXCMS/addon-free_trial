@@ -5,6 +5,7 @@ namespace App\Addons\Freetrial;
 use App\Addons\Freetrial\Models\FreetrialConfig;
 use App\DTO\Store\ConfigOptionDTO;
 use App\Models\Billing\Invoice;
+use App\Models\Provisioning\Service;
 use App\Models\Store\Product;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,32 @@ class FreetrialService
         $invoice?->complete();
 
         return $invoice;
+    }
+
+    /** @param  bool|null  $paid  whether the customer kept the service, null while nothing says so */
+    public static function endTrial(Service $service, ?bool $paid = null): void
+    {
+        if ($service->trial_ends_at == null) {
+            return;
+        }
+        if ($paid) {
+            $service->update(['trial_ends_at' => null]);
+        }
+        $configId = $service->getMetadata('free_trial_config');
+        DB::transaction(function () use ($service, $paid, $configId) {
+            $config = FreetrialConfig::whereKey($configId)->lockForUpdate()->first();
+            if (! $config) {
+                return;
+            }
+            // A trial can be cancelled, then expire: only the first of them takes it out of the trials in progress.
+            if (! $service->metadata()->whereIn('key', ['free_trial_ended', 'free_trial_paid'])->exists()) {
+                $service->attachMetadata('free_trial_ended', 'true');
+                $config->decrement('current_allowed_services');
+            }
+            if ($paid !== null) {
+                $service->attachMetadata('free_trial_paid', $paid ? 'true' : 'false');
+            }
+        });
     }
 
     private static function pendingInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options): ?Invoice
