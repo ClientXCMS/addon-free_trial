@@ -68,6 +68,11 @@ class FreetrialConfig extends Model
         return $this->belongsTo(Product::class);
     }
 
+    public function isFull(): bool
+    {
+        return $this->max_allowed_services != 0 && $this->current_allowed_services >= $this->max_allowed_services;
+    }
+
     public function startDate()
     {
         return Carbon::now();

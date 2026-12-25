@@ -98,6 +98,48 @@ class FreetrialOrderTest extends TestCase
         $this->assertLessThan($queries->search(fn (string $query) => str_starts_with($query, 'insert into `invoice_items`')), $held);
     }
 
+    public function test_an_order_is_refused_once_the_number_of_trials_in_progress_is_reached(): void
+    {
+        foreach ([2, 3] as $inProgress) {
+            $this->config->update(['max_allowed_services' => 2, 'current_allowed_services' => $inProgress]);
+
+            $this->actingAs($this->customer)->get(route('free_trial.config', $this->product))
+                ->assertOk()->assertSee(__('free_trial::lang.errors.max_allowed_services'));
+            $this->order('monthly')->assertSessionHas('error', __('free_trial::errors.max_allowed_services'));
+
+            $this->assertSame([0, 0], [Invoice::count(), InvoiceItem::count()]);
+            $this->assertSame([0, $inProgress], $this->counters());
+        }
+    }
+
+    public function test_the_last_trial_available_is_ordered_once(): void
+    {
+        $this->config->update(['max_allowed_services' => 1]);
+        $read = false;
+        // Another customer takes it between the reading of the configuration and the writing of the order.
+        FreetrialConfig::retrieved(function (FreetrialConfig $config) use (&$read) {
+            if (! $read) {
+                $read = true;
+                DB::table('freetrial_config')->where('id', $config->id)->update(['current_allowed_services' => 1, 'trials' => 1]);
+            }
+        });
+
+        $this->order('monthly')->assertSessionHas('error', __('free_trial::errors.max_allowed_services'));
+
+        $this->assertTrue($read);
+        $this->assertSame([0, 0], [Invoice::count(), InvoiceItem::count()]);
+        $this->assertSame([1, 1], $this->counters());
+    }
+
+    public function test_a_configuration_without_a_maximum_takes_every_order(): void
+    {
+        $this->config->update(['max_allowed_services' => 0, 'current_allowed_services' => 5]);
+
+        $this->orderedLine('monthly');
+
+        $this->assertSame([1, 6], $this->counters());
+    }
+
     private function order(string $billing)
     {
         return $this->actingAs($this->customer)->post(route('free_trial.config', $this->product), [

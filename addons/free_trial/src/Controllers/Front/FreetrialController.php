@@ -19,7 +19,7 @@ class FreetrialController extends Controller
             return back();
         }
         $context = ['product' => $product];
-        if ($freetrial->max_allowed_services != 0 && $freetrial->max_allowed_services == $freetrial->current_allowed_services) {
+        if ($freetrial->isFull()) {
             session()->flash('error', __('free_trial::lang.errors.max_allowed_services'));
         }
         if (auth('web')->guest() && ! session()->has('error')) {
@@ -66,9 +66,6 @@ class FreetrialController extends Controller
             return back();
         }
 
-        if ($freetrial->max_allowed_services != 0 && $freetrial->max_allowed_services == $freetrial->current_allowed_services) {
-            return back()->with('error', __('free_trial::errors.max_allowed_services'));
-        }
         if (auth('web')->guest()) {
             session()->flash('warning', __('store.checkout.mustbelogged'));
 
@@ -90,7 +87,7 @@ class FreetrialController extends Controller
         $options = $request->getOptions();
         $invoice = FreetrialService::createInvoice($request->validated('billing'), $product, $freetrial, $data, $options);
         if (! $invoice) {
-            return back()->with('error', __('free_trial::errors.unavailable'));
+            return back()->with('error', __($freetrial->fresh() ? 'free_trial::errors.max_allowed_services' : 'free_trial::errors.unavailable'));
         }
 
         return redirect()->to(route('front.invoices.show', $invoice));

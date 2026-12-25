@@ -20,8 +20,9 @@ class FreetrialService
 
     private static function pendingInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options): ?Invoice
     {
-        // Held until the lines are written: a deletion waits for them, to cancel them too.
-        if (! FreetrialConfig::whereKey($config->id)->lockForUpdate()->first()) {
+        // Held until the lines are written: the next order counts this one, and a deletion cancels its lines too.
+        $config = FreetrialConfig::whereKey($config->id)->lockForUpdate()->first();
+        if (! $config || $config->isFull()) {
             return null;
         }
         $days = setting('remove_pending_invoice', 0) != 0 ? setting('remove_pending_invoice') : 7;
