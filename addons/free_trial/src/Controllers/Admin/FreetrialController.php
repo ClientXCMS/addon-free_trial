@@ -6,8 +6,8 @@ use App\Addons\Freetrial\Models\FreetrialConfig;
 use App\Addons\Freetrial\Requests\FreetrialRequest;
 use App\Core\Admin\Dashboard\AdminCountWidget;
 use App\Http\Controllers\Admin\AbstractCrudController;
-use App\Models\Provisioning\Service;
 use App\Models\Billing\InvoiceItem;
+use App\Models\Provisioning\Service;
 use App\Models\Store\Product;
 use Illuminate\Support\Facades\DB;
 
@@ -72,6 +72,7 @@ class FreetrialController extends AbstractCrudController
     {
         $this->checkPermission('update');
         $request->update();
+
         return $this->updateRedirect($free_trial);
     }
 
