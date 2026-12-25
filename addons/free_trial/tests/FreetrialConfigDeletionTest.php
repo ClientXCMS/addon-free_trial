@@ -4,6 +4,7 @@ use App\Addons\Freetrial\Models\FreetrialConfig;
 use App\Models\Account\Customer;
 use App\Models\Billing\Invoice;
 use App\Models\Billing\InvoiceItem;
+use App\Models\Provisioning\Service;
 use App\Models\Store\Product;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +110,23 @@ class FreetrialConfigDeletionTest extends TestCase
         $this->deleteConfiguration()->assertServerError();
 
         $this->assertSame([null, null, null], $this->dates($line));
+    }
+
+    public function test_a_trial_line_without_configuration_is_refused_and_keeps_its_invoice_readable(): void
+    {
+        $line = $this->line($this->paid, 'free_trial', $this->deleted->id);
+        $draft = $this->line(Invoice::factory()->create(['status' => Invoice::STATUS_DRAFT]), 'free_trial', $this->deleted->id);
+        FreetrialConfig::whereKey($this->deleted->id)->delete();
+
+        $this->performAdminAction('GET', route('admin.invoices.show', $draft->invoice))->assertOk();
+        $this->assertThrows(
+            fn () => $line->fresh()->tryDeliver(),
+            Exception::class,
+            __('free_trial::errors.missing_configuration'),
+        );
+
+        $this->assertSame([null, null, null], $this->dates($line));
+        $this->assertSame(0, Service::count());
     }
 
     private function deleteConfiguration()
