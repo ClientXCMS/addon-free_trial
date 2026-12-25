@@ -2,6 +2,9 @@
 
 namespace App\Addons\Freetrial\Models;
 
+use App\Models\Account\Customer;
+use App\Models\Billing\Invoice;
+use App\Models\Billing\InvoiceItem;
 use App\Models\Store\Product;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -66,6 +69,27 @@ class FreetrialConfig extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function isFull(): bool
+    {
+        return $this->max_allowed_services != 0 && $this->current_allowed_services >= $this->max_allowed_services;
+    }
+
+    public function isUsedUpBy(Customer $customer): bool
+    {
+        if ($this->max_services == 0) {
+            return false;
+        }
+        // A line whose delivery is tried again already has its service, counted with the others.
+        $awaitingTheirService = InvoiceItem::where('type', 'free_trial')
+            ->where('related_id', $this->id)
+            ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
+            ->whereHas('invoice', fn ($invoice) => $invoice->where('customer_id', $customer->id)->whereIn('status', [Invoice::STATUS_PENDING, Invoice::STATUS_PAID]))
+            ->whereDoesntHave('metadata', fn ($metadata) => $metadata->where('key', 'services'))
+            ->count();
+
+        return $customer->services()->where('product_id', $this->product_id)->count() + $awaitingTheirService >= $this->max_services;
     }
 
     public function startDate()

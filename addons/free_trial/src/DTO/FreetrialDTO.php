@@ -8,7 +8,7 @@ use App\Services\Billing\InvoiceService;
 
 class FreetrialDTO
 {
-    private FreetrialConfig $config;
+    private ?FreetrialConfig $config;
 
     private InvoiceItem $invoiceItem;
 
@@ -20,15 +20,15 @@ class FreetrialDTO
 
     public function getConfig(): FreetrialConfig
     {
-        return $this->config;
+        return $this->config ?? throw new \RuntimeException(__('free_trial::errors.missing_configuration'));
     }
 
     public function tryDeliver()
     {
         $services = InvoiceService::createServicesFromInvoiceItem($this->invoiceItem->invoice, $this->invoiceItem);
         foreach ($services as $service) {
-            $service->attachMetadata('free_trial_config', $this->config->id);
-            $service->attachMetadata('free_trial_type', $this->config->type);
+            $service->attachMetadata('free_trial_config', $this->getConfig()->id);
+            $service->attachMetadata('free_trial_type', $this->getConfig()->type);
         }
 
         return $services;

@@ -8,13 +8,17 @@ use App\Events\Core\Service\ServiceExpired;
 use App\Events\Core\Service\ServiceRenewed;
 use App\Events\Core\Service\ServiceUpgraded;
 use App\Extensions\BaseAddonServiceProvider;
-use App\Models\Admin\Permission;
 use App\Models\Provisioning\Service;
 use Illuminate\Support\Facades\Event;
 
 class FreetrialServiceProvider extends BaseAddonServiceProvider
 {
     protected string $uuid = 'free_trial';
+
+    protected function adminPermission(): string
+    {
+        return 'admin.manage_free_trial';
+    }
 
     public function boot()
     {
@@ -28,13 +32,13 @@ class FreetrialServiceProvider extends BaseAddonServiceProvider
                 require addon_path($this->uuid, 'routes/web.php');
             });
         \Route::middleware(['web', 'admin'])
-            ->prefix('admin')
+            ->prefix(admin_prefix())
             ->name('admin.')
             ->group(function () {
                 require addon_path($this->uuid, 'routes/admin.php');
             });
         $settings = $this->app->make('settings');
-        $settings->addCardItem('extensions', $this->uuid, $this->uuid.'::lang.admin.config.title', 'free_trial::lang.admin.config.subheading', 'bi bi-universal-access', action([\App\Addons\Freetrial\Controllers\Admin\FreetrialController::class, 'index']), Permission::MANAGE_EXTENSIONS);
+        $settings->addCardItem('extensions', $this->uuid, $this->uuid.'::lang.admin.config.title', 'free_trial::lang.admin.config.subheading', 'bi bi-universal-access', action([\App\Addons\Freetrial\Controllers\Admin\FreetrialController::class, 'index']), 'admin.manage_free_trial');
         // Lors qu'un service est expiré, cela veut dire que la période d'essai est terminé et qu'on peut retirer l'essaie en cours dans les utilisés
         Event::listen(ServiceExpired::class, function (ServiceExpired $event) {
             $service = $event->service;

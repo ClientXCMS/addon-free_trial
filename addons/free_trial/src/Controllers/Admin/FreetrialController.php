@@ -6,9 +6,10 @@ use App\Addons\Freetrial\Models\FreetrialConfig;
 use App\Addons\Freetrial\Requests\FreetrialRequest;
 use App\Core\Admin\Dashboard\AdminCountWidget;
 use App\Http\Controllers\Admin\AbstractCrudController;
-use App\Models\Provisioning\Service;
 use App\Models\Billing\InvoiceItem;
+use App\Models\Provisioning\Service;
 use App\Models\Store\Product;
+use Illuminate\Support\Facades\DB;
 
 class FreetrialController extends AbstractCrudController
 {
@@ -20,8 +21,11 @@ class FreetrialController extends AbstractCrudController
 
     protected string $translatePrefix = 'free_trial::lang.admin.config';
 
+    protected ?string $managedPermission = 'admin.manage_free_trial';
+
     public function store(FreetrialRequest $request)
     {
+        $this->checkPermission('create');
         $trial = $request->store();
 
         return $this->storeRedirect($trial);
@@ -54,6 +58,7 @@ class FreetrialController extends AbstractCrudController
 
     public function show(FreetrialConfig $free_trial)
     {
+        $this->checkPermission('show');
         $params['products'] = Product::all()->pluck('name', 'id');
         $params['types'] = __($this->translatePrefix.'.types');
         $params['item'] = $free_trial;
@@ -65,16 +70,24 @@ class FreetrialController extends AbstractCrudController
 
     public function update(FreetrialRequest $request, FreetrialConfig $free_trial)
     {
+        $this->checkPermission('update');
         $request->update();
+
         return $this->updateRedirect($free_trial);
     }
 
     public function destroy(FreetrialConfig $free_trial)
-    {   
-        InvoiceItem::whereNull('delivered_at')->orWhereNull('cancelled_at')->orWhereNull('refunded_at')->where('related_id', $free_trial->id)->where('type', 'free_trial')->update([
-                'cancelled_at' => now(),
-        ]);
-        $free_trial->delete();
+    {
+        $this->checkPermission('delete');
+        DB::transaction(function () use ($free_trial) {
+            FreetrialConfig::whereKey($free_trial->id)->lockForUpdate()->first();
+            InvoiceItem::where('type', 'free_trial')
+                ->where('related_id', $free_trial->id)
+                ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
+                ->update(['cancelled_at' => now()]);
+            $free_trial->delete();
+        });
+
         return $this->destroyRedirect($free_trial);
     }
 }

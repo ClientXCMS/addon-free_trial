@@ -19,17 +19,14 @@ class FreetrialController extends Controller
             return back();
         }
         $context = ['product' => $product];
-        if ($freetrial->max_allowed_services != 0 && $freetrial->max_allowed_services == $freetrial->current_allowed_services) {
+        if ($freetrial->isFull()) {
             session()->flash('error', __('free_trial::lang.errors.max_allowed_services'));
         }
         if (auth('web')->guest() && ! session()->has('error')) {
             \session()->flash('error', __('store.checkout.mustbelogged'));
         }
-        if (auth('web')->check()) {
-            $services = auth('web')->user()->services()->where('product_id', $product->id)->count();
-            if ($services >= $freetrial->max_services && $freetrial->max_services != 0) {
-                session()->flash('error', __('free_trial::lang.errors.max_services'));
-            }
+        if (auth('web')->check() && $freetrial->isUsedUpBy(auth('web')->user())) {
+            session()->flash('error', __('free_trial::lang.errors.max_services'));
         }
 
         if ($product->productType()->data($product) !== null) {
@@ -66,21 +63,12 @@ class FreetrialController extends Controller
             return back();
         }
 
-        if ($freetrial->max_allowed_services != 0 && $freetrial->max_allowed_services == $freetrial->current_allowed_services) {
-            return back()->with('error', __('free_trial::errors.max_allowed_services'));
-        }
         if (auth('web')->guest()) {
             session()->flash('warning', __('store.checkout.mustbelogged'));
 
             return back()->with('warning', __('store.checkout.mustbelogged'));
         }
 
-        if (auth('web')->check()) {
-            $services = auth('web')->user()->services()->where('product_id', $product->id)->count();
-            if ($services >= $freetrial->max_services && $freetrial->max_services != 0) {
-                return back()->with('error', __('free_trial::lang.errors.max_services'));
-            }
-        }
         if (auth('web')->user() && auth('web')->user()->hasVerifiedEmail() !== true && setting('checkout.customermustbeconfirmed', false) === true) {
             session()->flash('warning', __('store.checkout.mustbeconfirmed'));
 
@@ -89,6 +77,15 @@ class FreetrialController extends Controller
         $data = $request->getData();
         $options = $request->getOptions();
         $invoice = FreetrialService::createInvoice($request->validated('billing'), $product, $freetrial, $data, $options);
+        if (! $invoice) {
+            $current = $freetrial->fresh();
+
+            return back()->with('error', __(match (true) {
+                $current === null => 'free_trial::errors.unavailable',
+                $current->isFull() => 'free_trial::errors.max_allowed_services',
+                default => 'free_trial::lang.errors.max_services',
+            }));
+        }
 
         return redirect()->to(route('front.invoices.show', $invoice));
     }
