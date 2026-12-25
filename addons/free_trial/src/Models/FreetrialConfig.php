@@ -2,11 +2,14 @@
 
 namespace App\Addons\Freetrial\Models;
 
+use App\Addons\Freetrial\FreetrialService;
 use App\Models\Account\Customer;
 use App\Models\Billing\Invoice;
 use App\Models\Billing\InvoiceItem;
+use App\Models\Provisioning\Service;
 use App\Models\Store\Product;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -81,15 +84,32 @@ class FreetrialConfig extends Model
         if ($this->max_services == 0) {
             return false;
         }
-        // A line whose delivery is tried again already has its service, counted with the others.
-        $awaitingTheirService = InvoiceItem::where('type', 'free_trial')
-            ->where('related_id', $this->id)
-            ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
-            ->whereHas('invoice', fn ($invoice) => $invoice->where('customer_id', $customer->id)->whereIn('status', [Invoice::STATUS_PENDING, Invoice::STATUS_PAID]))
-            ->whereDoesntHave('metadata', fn ($metadata) => $metadata->where('key', 'services'))
+        $awaitingTheirService = $this->linesAwaitingTheirService()
+            ->whereHas('invoice', fn ($invoice) => $invoice->where('customer_id', $customer->id))
             ->count();
 
         return $customer->services()->where('product_id', $this->product_id)->count() + $awaitingTheirService >= $this->max_services;
+    }
+
+    /** The trials in progress, read from the orders and the services instead of the stored number. */
+    public function countInProgress(): int
+    {
+        $services = Service::whereNotIn('status', [Service::STATUS_EXPIRED, Service::STATUS_CANCELLED, Service::STATUS_HIDDEN])
+            ->whereHas('metadata', fn ($metadata) => $metadata->where('key', 'free_trial_config')->where('value', (string) $this->id))
+            ->whereDoesntHave('metadata', fn ($metadata) => $metadata->whereIn('key', FreetrialService::ENDED_KEYS))
+            ->count();
+
+        return $services + $this->linesAwaitingTheirService()->count();
+    }
+
+    // A line whose delivery is tried again already has its service, counted with the others.
+    private function linesAwaitingTheirService(): Builder
+    {
+        return InvoiceItem::where('type', 'free_trial')
+            ->where('related_id', $this->id)
+            ->whereNull(['delivered_at', 'cancelled_at', 'refunded_at'])
+            ->whereHas('invoice', fn ($invoice) => $invoice->whereIn('status', [Invoice::STATUS_PENDING, Invoice::STATUS_PAID]))
+            ->whereDoesntHave('metadata', fn ($metadata) => $metadata->where('key', 'services'));
     }
 
     public function startDate()

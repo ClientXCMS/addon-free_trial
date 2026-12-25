@@ -8,6 +8,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Commande `free_trial:recount`, qui recompte les essais en cours de chaque configuration.
 - Permission « Gérer les essais gratuits », demandée par toutes les pages d'administration de l'extension et par sa carte dans les paramètres.
 
 ### Corrigé
@@ -19,12 +20,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Le nombre maximum d'essais en cours est respecté quand plusieurs clients commandent en même temps, et reste appliqué quand vous l'abaissez sous le nombre d'essais en cours.
 - Le nombre d'essais maximum par client compte aussi les essais commandés qui attendent leur livraison.
 - Un essai qui se termine quitte une seule fois le nombre d'essais en cours, qu'il soit résilié, expiré, renouvelé ou changé d'offre.
+- Un essai annulé ou remboursé avant sa livraison quitte le nombre d'essais en cours.
+- Le nombre d'essais en cours est recompté à chaque commande, annulation ou fin d'essai : il suit vos commandes et vos services.
 - Une ligne d'essai dont la configuration n'existe plus dit pourquoi elle ne peut pas être livrée, et sa facture reste consultable.
 - Les pages d'administration de l'extension suivent le préfixe d'administration réglé.
 
 ### Après la mise à jour
 
-- Vérifiez le « Nombre actuel d'essais en cours » de chaque configuration d'essai, et corrigez-le s'il diffère de vos essais en cours.
+- Lancez `php artisan free_trial:recount` : la commande compare le nombre d'essais en cours de chaque configuration avec vos commandes et vos services, sans rien modifier. Si un nombre diffère, relancez-la avec `--apply` pour le corriger tout de suite, sans attendre le prochain essai commandé ou terminé.
 - Donnez la permission « Gérer les essais gratuits » aux rôles non administrateurs qui gèrent les essais : sans elle, ils n'ont plus accès à ces pages. Un rôle administrateur n'a rien à faire.
 - Si votre préfixe d'administration n'est pas `admin`, les pages de l'extension changent d'adresse pour le suivre : mettez à jour vos favoris.
 

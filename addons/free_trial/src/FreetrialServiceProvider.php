@@ -2,11 +2,13 @@
 
 namespace App\Addons\Freetrial;
 
+use App\Addons\Freetrial\Commands\RecountTrialsCommand;
 use App\Events\Core\Service\ServiceCancelled;
 use App\Events\Core\Service\ServiceExpired;
 use App\Events\Core\Service\ServiceRenewed;
 use App\Events\Core\Service\ServiceUpgraded;
 use App\Extensions\BaseAddonServiceProvider;
+use App\Models\Billing\InvoiceItem;
 use Illuminate\Support\Facades\Event;
 
 class FreetrialServiceProvider extends BaseAddonServiceProvider
@@ -23,6 +25,7 @@ class FreetrialServiceProvider extends BaseAddonServiceProvider
         $this->loadTranslations();
         $this->loadViews();
         $this->loadMigrations();
+        $this->commands([RecountTrialsCommand::class]);
 
         \Route::middleware('web')
             ->name($this->uuid.'.')
@@ -37,6 +40,7 @@ class FreetrialServiceProvider extends BaseAddonServiceProvider
             });
         $settings = $this->app->make('settings');
         $settings->addCardItem('extensions', $this->uuid, $this->uuid.'::lang.admin.config.title', 'free_trial::lang.admin.config.subheading', 'bi bi-universal-access', action([\App\Addons\Freetrial\Controllers\Admin\FreetrialController::class, 'index']), 'admin.manage_free_trial');
+        InvoiceItem::updated(fn (InvoiceItem $line) => FreetrialService::followLine($line));
         Event::listen(ServiceExpired::class, fn (ServiceExpired $event) => FreetrialService::endTrial($event->service));
         Event::listen(ServiceCancelled::class, fn (ServiceCancelled $event) => FreetrialService::endTrial($event->service, false));
         Event::listen(ServiceRenewed::class, fn (ServiceRenewed $event) => FreetrialService::endTrial($event->service, true));

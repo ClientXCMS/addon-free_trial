@@ -139,7 +139,7 @@ class FreetrialOrderTest extends TestCase
 
         $this->orderedLine('monthly');
 
-        $this->assertSame([1, 6], $this->counters());
+        $this->assertSame([1, 1], $this->counters());
     }
 
     public function test_a_customer_orders_the_number_of_trials_allowed_before_and_after_their_delivery(): void
@@ -208,6 +208,89 @@ class FreetrialOrderTest extends TestCase
         $this->assertNotFalse($held);
         $this->assertNotFalse($counted);
         $this->assertLessThan($counted, $held);
+    }
+
+    public static function changesBeforeDelivery(): array
+    {
+        $cancelled = fn (InvoiceItem $line) => $line->cancel();
+        $refunded = fn (InvoiceItem $line) => $line->invoice->refund();
+        $paidAgain = fn (InvoiceItem $line) => $line->uncancel();
+        $service = fn (InvoiceItem $line) => InvoiceService::createServicesFromInvoiceItem($line->invoice, $line);
+
+        return [
+            'line cancelled' => [[$cancelled], 0],
+            'invoice refunded' => [[$refunded], 0],
+            'line cancelled then invoice refunded' => [[$cancelled, $refunded], 0],
+            'line cancelled then taken back' => [[$cancelled, $paidAgain], 1],
+            'line cancelled once its service exists' => [[$service, $cancelled], 1],
+        ];
+    }
+
+    #[DataProvider('changesBeforeDelivery')]
+    public function test_a_trial_cancelled_or_refunded_before_its_delivery_leaves_the_trials_in_progress(array $changes, int $inProgress): void
+    {
+        $line = $this->orderedLine('monthly');
+        $this->assertSame([1, 1], $this->counters());
+
+        foreach ($changes as $change) {
+            $change($line->fresh());
+        }
+
+        $this->assertSame([1, $inProgress], $this->counters());
+        $this->assertSame($inProgress, $this->config->fresh()->countInProgress());
+    }
+
+    public function test_a_line_cancelled_twice_from_the_same_reading_leaves_the_trials_in_progress_once(): void
+    {
+        $this->orderedLine('monthly');
+        $line = $this->orderedLine('monthly');
+        $this->assertSame([2, 2], $this->counters());
+        [$first, $second] = [$line->fresh(), $line->fresh()];
+
+        $first->cancel();
+        $second->cancel();
+
+        $this->assertSame([2, 1], $this->counters());
+    }
+
+    public function test_a_trial_refunded_after_its_delivery_stays_in_progress_with_its_service(): void
+    {
+        $line = $this->orderedLine('monthly');
+        $this->delivered($line);
+
+        $line->fresh()->invoice->refund();
+
+        $this->assertSame([1, 1], $this->counters());
+        $this->assertSame(1, $this->config->fresh()->countInProgress());
+    }
+
+    public function test_the_trials_in_progress_are_counted_again_and_recorded_on_demand(): void
+    {
+        $this->orderedLine('monthly');
+        // Expired before the trials were marked as ended.
+        $expired = $this->delivered($this->orderedLine('monthly'));
+        $expired->expire(true);
+        $expired->metadata()->where('key', 'free_trial_ended')->delete();
+        // The scheduler suspends a cancelled service before it expires.
+        $cancelled = $this->delivered($this->orderedLine('monthly'));
+        $cancelled->markAsCancelled();
+        $cancelled->update(['status' => Service::STATUS_SUSPENDED]);
+        $this->delivered($this->orderedLine('monthly'))->renew();
+        $this->orderedLine('monthly')->cancel();
+        $right = FreetrialConfig::create(['product_id' => $this->createProductModel()->id]);
+        // The first line was delivered with the second one.
+        $this->orderedLine('monthly');
+        $this->assertSame([6, 2], $this->counters());
+        $this->config->update(['current_allowed_services' => 9]);
+
+        $this->artisan('free_trial:recount')->expectsOutputToContain('Nothing was changed')->assertSuccessful();
+        $this->assertSame([6, 9], $this->counters());
+
+        $this->artisan('free_trial:recount', ['--apply' => true])->expectsOutputToContain('1 number(s) corrected')->assertSuccessful();
+        $this->assertSame([6, 2], $this->counters());
+        $this->assertSame(0, $right->fresh()->current_allowed_services);
+
+        $this->artisan('free_trial:recount')->expectsOutputToContain('Every number is right')->assertSuccessful();
     }
 
     private function assertTrialIsRefused(int $ordered): void
