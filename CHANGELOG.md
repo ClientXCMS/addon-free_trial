@@ -17,10 +17,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Une commande d'essai est enregistrée en entier, facture, lignes et compteurs, ou pas du tout.
 - Un essai commandé pendant la suppression de sa configuration est refusé avec un message, ou annulé avec elle.
 - Une ligne d'essai dont la configuration n'existe plus dit pourquoi elle ne peut pas être livrée, et sa facture reste consultable.
+- Les pages d'administration de l'extension suivent le préfixe d'administration réglé.
 
 ### Après la mise à jour
 
 - Donnez la permission « Gérer les essais gratuits » aux rôles non administrateurs qui gèrent les essais : sans elle, ils n'ont plus accès à ces pages. Un rôle administrateur n'a rien à faire.
+- Si votre préfixe d'administration n'est pas `admin`, les pages de l'extension changent d'adresse pour le suivre : mettez à jour vos favoris.
 
 ## [1.4.1] - 2026-12-23
 

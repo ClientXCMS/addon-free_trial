@@ -32,7 +32,7 @@ class FreetrialServiceProvider extends BaseAddonServiceProvider
                 require addon_path($this->uuid, 'routes/web.php');
             });
         \Route::middleware(['web', 'admin'])
-            ->prefix('admin')
+            ->prefix(admin_prefix())
             ->name('admin.')
             ->group(function () {
                 require addon_path($this->uuid, 'routes/admin.php');
