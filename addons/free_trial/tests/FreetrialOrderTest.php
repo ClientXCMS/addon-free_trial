@@ -1,0 +1,105 @@
+<?php
+
+use App\Addons\Freetrial\Models\FreetrialConfig;
+use App\Models\Account\Customer;
+use App\Models\Billing\Invoice;
+use App\Models\Billing\InvoiceItem;
+use App\Models\Provisioning\Service;
+use App\Models\Store\Product;
+use Tests\TestCase;
+
+require_once __DIR__.'/Fixtures/LoadsFreetrial.php';
+
+class FreetrialOrderTest extends TestCase
+{
+    use LoadsFreetrial;
+
+    private Customer $customer;
+
+    private Product $product;
+
+    private FreetrialConfig $config;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(now()->setTime(14, 5));
+        $this->customer = $this->createCustomerModel();
+        $this->product = $this->createProductModel('active', 5, ['monthly' => 10, 'quarterly' => 27, 'annually' => 100, 'onetime' => 300]);
+        $this->createOptionModel('text', 'key', ['monthly' => 2, 'quarterly' => 5, 'annually' => 20])->products()->save($this->product);
+        $this->config = FreetrialConfig::create(['product_id' => $this->product->id]);
+    }
+
+    public function test_a_trial_with_an_option_keeps_the_period_that_was_ordered(): void
+    {
+        foreach (['monthly' => 1, 'quarterly' => 3, 'annually' => 12] as $billing => $months) {
+            $line = $this->orderedLine($billing);
+
+            $this->assertSame($months, $line->childrens()->sole()->data['months'], $billing);
+            $this->assertSame('x', $line->childrens()->sole()->data['value']);
+            $this->assertStringContainsString(now()->addDays(7)->format('d/m/y'), $line->childrens()->sole()->name);
+            $this->assertSame(Invoice::STATUS_PAID, $line->invoice->status);
+            $this->assertEqualsWithDelta(0, (float) $line->invoice->total, 0.001);
+
+            $service = $this->delivered($line);
+            $this->assertSame($billing, $service->billing);
+            $this->assertSame(now()->addDays(7)->toDateTimeString(), $service->expires_at->toDateTimeString());
+            $this->assertSame($service->expires_at->toDateTimeString(), $service->configoptions()->sole()->expires_at->toDateTimeString());
+        }
+        $this->assertSame([3, 3], $this->counters());
+    }
+
+    public function test_a_trial_of_a_product_paid_once_ends_with_its_trial_period(): void
+    {
+        $service = $this->delivered($this->orderedLine('onetime'));
+
+        $this->assertSame(now()->addDays(7)->toDateTimeString(), $service->expires_at?->toDateTimeString());
+        $this->assertSame('x', $service->configoptions()->sole()->value);
+    }
+
+    public function test_an_order_that_fails_leaves_no_invoice_and_counts_no_trial(): void
+    {
+        InvoiceItem::creating(function (InvoiceItem $line) {
+            throw_if($line->type === 'config_option', new RuntimeException('The option is refused.'));
+        });
+
+        $this->order('quarterly')->assertServerError();
+
+        $this->assertSame([0, 0], [Invoice::count(), InvoiceItem::count()]);
+        $this->assertSame([0, 0], $this->counters());
+    }
+
+    private function order(string $billing)
+    {
+        return $this->actingAs($this->customer)->post(route('free_trial.config', $this->product), [
+            'billing' => $billing,
+            'currency' => 'USD',
+            'options' => ['key' => 'x'],
+        ] + $this->customer->only(['firstname', 'lastname', 'address', 'address2', 'city', 'zipcode', 'country', 'region', 'phone', 'email']));
+    }
+
+    private function orderedLine(string $billing): InvoiceItem
+    {
+        $this->config->update(['max_services' => 0]);
+        $response = $this->order($billing)->assertSessionHasNoErrors();
+        $line = InvoiceItem::where('type', 'free_trial')->latest('id')->firstOrFail();
+        $response->assertRedirect(route('front.invoices.show', $line->invoice));
+
+        return $line;
+    }
+
+    private function delivered(InvoiceItem $line): Service
+    {
+        $this->artisan('invoices:delivery')->assertSuccessful();
+        $this->assertNotNull($line->fresh()->delivered_at);
+
+        return Service::findOrFail($line->fresh()->getMetadata('services'));
+    }
+
+    private function counters(): array
+    {
+        $config = $this->config->fresh();
+
+        return [$config->trials, $config->current_allowed_services];
+    }
+}

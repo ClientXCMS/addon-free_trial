@@ -13,6 +13,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Corrigé
 
 - Un service en essai propose les moyens de paiement qui acceptent sa monnaie, avec ClientXCMS 2.18 ou plus récent.
+- Un essai avec option se commande à toutes les périodicités du produit, et le service garde la périodicité choisie. Un produit à paiement unique garde un essai qui se termine à sa date.
+- Une commande d'essai est enregistrée en entier, facture, lignes et compteurs, ou pas du tout.
 
 ### Après la mise à jour
 

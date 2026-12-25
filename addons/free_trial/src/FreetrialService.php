@@ -6,11 +6,19 @@ use App\Addons\Freetrial\Models\FreetrialConfig;
 use App\DTO\Store\ConfigOptionDTO;
 use App\Models\Billing\Invoice;
 use App\Models\Store\Product;
-use App\Services\Store\RecurringService;
+use Illuminate\Support\Facades\DB;
 
 class FreetrialService
 {
     public static function createInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options)
+    {
+        $invoice = DB::transaction(fn () => self::pendingInvoice($billing, $product, $config, $data, $options));
+        $invoice->complete();
+
+        return $invoice;
+    }
+
+    private static function pendingInvoice(string $billing, Product $product, FreetrialConfig $config, array $data, array $options): Invoice
     {
         $days = setting('remove_pending_invoice', 0) != 0 ? setting('remove_pending_invoice') : 7;
         $invoice = Invoice::create([
@@ -38,7 +46,8 @@ class FreetrialService
             'tax' => 0,
             'related_id' => $config->id,
             'type' => 'free_trial',
-            'data' => $data,
+            // A service paid once never expires: its trial keeps the default period, to end on time.
+            'data' => $billing === 'onetime' ? $data : ['billing' => $billing] + $data,
         ]);
         $optionDtos = [];
         $currency = currency();
@@ -46,13 +55,10 @@ class FreetrialService
         foreach ($options as $key => $value) {
             $option = $configoptions->where('key', $key)->first();
             if ($option) {
-                $optionDtos[] = new ConfigOptionDTO($option, $value, app(RecurringService::class)->addFromNow($billing));
+                $optionDtos[] = new ConfigOptionDTO($option, $value, $config->endDate());
             }
         }
         foreach ($optionDtos as $option) {
-            if (($first = $option->option->getFirstPrice())->recurring != $billing) {
-                $billing = $first;
-            }
             $invoiceItem->invoice->items()->create([
                 'invoice_id' => $invoice->id,
                 'name' => $option->getBillingName($currency, $billing, $config->endDate()->toDate()),
@@ -70,7 +76,6 @@ class FreetrialService
                 'parent_id' => $invoiceItem->id,
             ]);
         }
-        $invoice->complete();
         $config->increment('current_allowed_services');
         $config->increment('trials');
 
