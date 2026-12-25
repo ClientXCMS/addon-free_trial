@@ -17,6 +17,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Une commande d'essai est enregistrée en entier, facture, lignes et compteurs, ou pas du tout.
 - Un essai commandé pendant la suppression de sa configuration est refusé avec un message, ou annulé avec elle.
 - Le nombre maximum d'essais en cours est respecté quand plusieurs clients commandent en même temps, et reste appliqué quand vous l'abaissez sous le nombre d'essais en cours.
+- Le nombre d'essais maximum par client compte aussi les essais commandés qui attendent leur livraison.
 - Une ligne d'essai dont la configuration n'existe plus dit pourquoi elle ne peut pas être livrée, et sa facture reste consultable.
 - Les pages d'administration de l'extension suivent le préfixe d'administration réglé.
 

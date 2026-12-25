@@ -25,11 +25,8 @@ class FreetrialController extends Controller
         if (auth('web')->guest() && ! session()->has('error')) {
             \session()->flash('error', __('store.checkout.mustbelogged'));
         }
-        if (auth('web')->check()) {
-            $services = auth('web')->user()->services()->where('product_id', $product->id)->count();
-            if ($services >= $freetrial->max_services && $freetrial->max_services != 0) {
-                session()->flash('error', __('free_trial::lang.errors.max_services'));
-            }
+        if (auth('web')->check() && $freetrial->isUsedUpBy(auth('web')->user())) {
+            session()->flash('error', __('free_trial::lang.errors.max_services'));
         }
 
         if ($product->productType()->data($product) !== null) {
@@ -72,12 +69,6 @@ class FreetrialController extends Controller
             return back()->with('warning', __('store.checkout.mustbelogged'));
         }
 
-        if (auth('web')->check()) {
-            $services = auth('web')->user()->services()->where('product_id', $product->id)->count();
-            if ($services >= $freetrial->max_services && $freetrial->max_services != 0) {
-                return back()->with('error', __('free_trial::lang.errors.max_services'));
-            }
-        }
         if (auth('web')->user() && auth('web')->user()->hasVerifiedEmail() !== true && setting('checkout.customermustbeconfirmed', false) === true) {
             session()->flash('warning', __('store.checkout.mustbeconfirmed'));
 
@@ -87,7 +78,13 @@ class FreetrialController extends Controller
         $options = $request->getOptions();
         $invoice = FreetrialService::createInvoice($request->validated('billing'), $product, $freetrial, $data, $options);
         if (! $invoice) {
-            return back()->with('error', __($freetrial->fresh() ? 'free_trial::errors.max_allowed_services' : 'free_trial::errors.unavailable'));
+            $current = $freetrial->fresh();
+
+            return back()->with('error', __(match (true) {
+                $current === null => 'free_trial::errors.unavailable',
+                $current->isFull() => 'free_trial::errors.max_allowed_services',
+                default => 'free_trial::lang.errors.max_services',
+            }));
         }
 
         return redirect()->to(route('front.invoices.show', $invoice));

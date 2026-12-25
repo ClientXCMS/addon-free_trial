@@ -22,7 +22,7 @@ class FreetrialService
     {
         // Held until the lines are written: the next order counts this one, and a deletion cancels its lines too.
         $config = FreetrialConfig::whereKey($config->id)->lockForUpdate()->first();
-        if (! $config || $config->isFull()) {
+        if (! $config || $config->isFull() || $config->isUsedUpBy(auth('web')->user())) {
             return null;
         }
         $days = setting('remove_pending_invoice', 0) != 0 ? setting('remove_pending_invoice') : 7;

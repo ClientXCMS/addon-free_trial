@@ -6,7 +6,9 @@ use App\Models\Billing\Invoice;
 use App\Models\Billing\InvoiceItem;
 use App\Models\Provisioning\Service;
 use App\Models\Store\Product;
+use App\Services\Billing\InvoiceService;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 require_once __DIR__.'/Fixtures/LoadsFreetrial.php';
@@ -138,6 +140,82 @@ class FreetrialOrderTest extends TestCase
         $this->orderedLine('monthly');
 
         $this->assertSame([1, 6], $this->counters());
+    }
+
+    public function test_a_customer_orders_the_number_of_trials_allowed_before_and_after_their_delivery(): void
+    {
+        $this->config->update(['max_services' => 2]);
+        $this->order('monthly')->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->order('monthly')->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $this->assertTrialIsRefused(2);
+
+        $customer = $this->customer;
+        $this->customer = $this->createCustomerModel();
+        $this->order('monthly')->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame(3, Invoice::count());
+
+        $this->customer = $customer;
+        $this->artisan('invoices:delivery')->assertSuccessful();
+        $this->assertSame(2, $customer->services()->count());
+        $this->assertTrialIsRefused(3);
+    }
+
+    public static function linesNoLongerAwaited(): array
+    {
+        return [
+            'line delivered without a service left' => [fn (InvoiceItem $line) => $line->forceFill(['delivered_at' => now()])->save()],
+            'line cancelled' => [fn (InvoiceItem $line) => $line->cancel()],
+            'line refunded' => [fn (InvoiceItem $line) => $line->refund()],
+            'invoice cancelled' => [fn (InvoiceItem $line) => $line->invoice->forceFill(['status' => Invoice::STATUS_CANCELLED])->saveQuietly()],
+        ];
+    }
+
+    #[DataProvider('linesNoLongerAwaited')]
+    public function test_a_trial_no_longer_awaited_leaves_room_for_another(Closure $end): void
+    {
+        $line = $this->orderedLine('monthly');
+        $this->config->update(['max_services' => 1]);
+        $this->assertTrialIsRefused(1);
+
+        $end($line);
+
+        $this->order('monthly')->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertSame(2, Invoice::count());
+    }
+
+    public function test_a_trial_whose_delivery_is_tried_again_counts_once(): void
+    {
+        $line = $this->orderedLine('monthly');
+        $this->config->update(['max_services' => 2]);
+        InvoiceService::createServicesFromInvoiceItem($line->invoice, $line);
+        $this->assertSame([1, null], [Service::count(), $line->fresh()->delivered_at]);
+
+        $this->order('monthly')->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $this->assertTrialIsRefused(2);
+    }
+
+    public function test_the_trials_of_a_customer_are_counted_once_the_configuration_is_held(): void
+    {
+        DB::enableQueryLog();
+
+        $this->order('monthly')->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        $queries = collect(DB::getQueryLog())->pluck('query');
+        $held = $queries->search(fn (string $query) => str_contains($query, 'freetrial_config') && str_ends_with($query, 'for update'));
+        $counted = $queries->search(fn (string $query) => str_starts_with($query, 'select count(*)') && str_contains($query, 'from `invoice_items`'));
+        $this->assertNotFalse($held);
+        $this->assertNotFalse($counted);
+        $this->assertLessThan($counted, $held);
+    }
+
+    private function assertTrialIsRefused(int $ordered): void
+    {
+        $this->actingAs($this->customer)->get(route('free_trial.config', $this->product))
+            ->assertOk()->assertSee(__('free_trial::lang.errors.max_services'));
+        $this->order('monthly')->assertSessionHas('error', __('free_trial::lang.errors.max_services'));
+        $this->assertSame([$ordered, $ordered], [Invoice::count(), $this->config->fresh()->trials]);
     }
 
     private function order(string $billing)
