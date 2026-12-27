@@ -1,6 +1,9 @@
 <?php
 
 return [
+  'permissions' => [
+    'manage_free_trial' => 'Manage free trials',
+  ],
   'trialbtn' => 'Try',
   'errors' => [
     'max_allowed_services' => 'The quota of services in trial is exceeded. Please come back later.',

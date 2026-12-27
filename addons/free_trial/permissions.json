@@ -1,0 +1,7 @@
+[
+    {
+        "name": "admin.manage_free_trial",
+        "label": "free_trial::lang.permissions.manage_free_trial",
+        "group": "permissions.store"
+    }
+]
